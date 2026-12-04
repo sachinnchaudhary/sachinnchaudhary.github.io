@@ -22,21 +22,21 @@
     <article class="content">
       <h1>SunLight</h1>
     <p>Infra of trajectory, communication and storage.</p>
-    <break>
+    <br>
     <p>
-      Sunlight provides infra called trajectory-engine behind longer horizon trajectory where high latency multi turn tool calls included.
-      Sunlight is also replication of <a href="https://github.com/kvcache-ai/Mooncake">MoonCake</a> which provides infra of communication and storage. i replicated Transfer-Engine, Store-Engine from MoonCake. 
+      SunLight provides infra called Trajectory-Engine behind longer-horizon trajectories where high-latency multi-turn tool calls are included.
+      SunLight is also a replication of <a href="https://github.com/kvcache-ai/Mooncake">MoonCake</a>, which provides infra of communication and storage. I replicated Transfer-Engine and Store-Engine from MoonCake.
     </p>
-    <p>Sunlight used in Lotus internal RL infra i created and besides it gives clean understanding of core infra from gigantic MoonCake repo.</p>
-    <p> 
-      One more thing to note is that SunLight needs lot of optimization for example Scheduler for dynamic PD disaggregation can be improved and that is my goal. There are some tests which needs multiple nodes of gpus and its not been done due to limitation of compute.  
-      With this SunLight does what its intended to do! 
+    <p>SunLight is used in the Lotus internal RL infra I created, and besides that, it gives a clean understanding of the core infra from the gigantic MoonCake repo.</p>
+    <p>
+      One more thing to note is that SunLight needs a lot of optimization; for example, the scheduler for dynamic PD disaggregation can be improved, and that is my goal. There are some tests which need multiple nodes of GPUs, and they have not been done due to the limitation of compute.
+      With this, SunLight does what it's intended to do!
     </p>
-    <h2> 
-      Benchmarks:  
+    <h2>
+      Benchmarks:
     </h2>
-    <p>  
-      When tested on Lotus internal RL infra Trajectory-Engine perfomed this against standard <a href="https://github.com/sachinnchaudhary/rusglang">Rusglang.</a>
+    <p>
+      When tested on the Lotus internal RL infra, Trajectory-Engine performed this against standard <a href="https://github.com/sachinnchaudhary/rusglang">rusglang</a>.
     </p>
     <div class="bench-wrap">
       <table class="bench">
@@ -61,27 +61,28 @@
       </table>
     </div>
     <h2>Trajectory-Engine</h2>
-    <p>Current trajectories both in inference and RL learning loop is longer then ever, Where tool calls take processing time of minutes to hours.
-     Trajectory-Engine provides infrastructure of single unit of agent's trajectory with long sessions. This goes beyond HiCache like techniques who merely are kv entries with LRU logics and reusability. 
+    <p>Current trajectories, both in inference and in the RL learning loop, are longer than ever, where tool calls take processing time of minutes to hours.
+     Trajectory-Engine provides infrastructure for a single unit of an agent's trajectory with long sessions. This goes beyond HiCache-like techniques, which merely are KV entries with LRU logic and reusability.
     </p>
     <p>
-      Trajectory-Engine make sures that trajectory remains cheaper to run considering : no recompute, no idle HBM, No stale KV. This cost incurs when we do recompute larger context withouth managing its offloading-fetching. If this not been done then extra cost we have to pay is HBM would unable to process other requests due to its limited memory.  
+      Trajectory-Engine makes sure that a trajectory remains cheaper to run, considering: no recompute, no idle HBM, no stale KV. This cost is incurred when we recompute a larger context without managing its offloading-fetching. If this is not done, then the extra cost we have to pay is that HBM would be unable to process other requests due to its limited memory.
     </p>
-    <p>Trajectory-Engine is adaptable for inference run, RL learning loop and multi gpu PD disaggregation setup. It has some key engineering decisions.</p>
+    <p>Trajectory-Engine is adaptable for inference runs, the RL learning loop and multi-GPU PD disaggregation setups. It has some key engineering decisions.</p>
     <p>
-      It uses simple approach "need it, free it." where offloading starts when there is request/'s which needs HBM, with longest sitting trajectory have to offloaded first[in RL setting it offloads newest one as longest sitting trajectory goes off-policy and become stale]. Offloading happens for all layers instant and restored in heads layers first. 
-    </p>
-    <p>
-      Trajectory-Engine uses OS principle copy write-through. We have two copies one is HBM and other in Dram. Copying starts when request pauses for tool call. Hence when we have to free its copy in HBM. it does instant with o(1) similarly as Dram copy is there. if tool call is shorter then KV already is in HBM adds no latency for fetching from Dram, at next tool pause only new pages will be appended to its Dram copy.  
-    </p>
-    <p> 
-      The most interesting decision is different foundational layout then using classic PD disaggregation mechanism. Standard PD disaggregation allocates some gpu's for prefill and some for Decode. This works well for classic chat rollout. 
+      It uses a simple approach, "need it, free it," where offloading starts when there are requests which need HBM, with the longest-sitting trajectory having to be offloaded first [in the RL setting, it offloads the newest one, as the longest-sitting trajectory goes off-policy and becomes stale]. Offloading happens for all layers instantly, and restoring happens in head layers first.
     </p>
     <p>
-      For agents, Prefill happens on every turns with prefilling on long kv history. In trajectory engine data have to move from prefill gpu to decode and vice versa. Decode in agentic trajectory is short with long phase of tool wait. This forces us to change layout.
+      Trajectory-Engine uses the OS principle of copy write-through. We have two copies: one in HBM and the other in DRAM. Copying starts when a request pauses for a tool call. Hence, when we have to free its copy in HBM, it does so instantly in O(1), since the DRAM copy is there. If the tool call is shorter, then the KV is already in HBM and adds no latency for fetching from DRAM; at the next tool pause, only new pages will be appended to its DRAM copy.
     </p>
     <p>
-      Trajectory-Engine uses layout where every gpu being uses as Prefill and Decode dynamically with no fixed parity:  
+      The most interesting decision is a different foundational layout than the classic PD disaggregation mechanism. Standard PD disaggregation allocates some GPUs for prefill and some for decode. This works well for classic chat rollouts.
+    </p>
+    <p>
+      For agents, prefill happens on every turn, prefilling on a long KV history. In this setup, data has to move from the prefill GPU to decode and vice versa. Decode in an agentic trajectory is short, with a long phase of tool wait. This forces us to change the layout.
+    </p>
+    <p>
+      Trajectory-Engine uses a layout where every GPU is used as prefill and decode dynamically, with no fixed parity:
+    </p>
       <pre><code>
                  ┌──────────── NODE KV POOL ────────────┐
                  │ host DRAM (per-NUMA arenas) + SSD     │  ← home of every trajectory's KV
@@ -93,53 +94,54 @@
                  └──────┘   └──────┘   └──────┘   └──────┘     for one turn, then returned to the pool
          TURN SCHEDULER: decides, per turn, which GPU runs it (and in which role)
       </code></pre>
-    </p>
     <p>
-      For RL Trajectory-Engine offers infra for smooth Async RL pipeline. Per trajectory there is version mapping to make sure which policy tokens belongs to. there is tracking of stalenes bound which if crosses trajectory would have to do recompute.
-      It supports partial rollout training to not wait for long tail trajectory. Shared Prefix once computed is stored and also get moved where multiple rollouts can use it. Most importantly trajectory-engine supports in place weight upload. 
-      weightversions and staleness is being tracked in such scenario. 
+      For RL, Trajectory-Engine offers infra for a smooth async RL pipeline. Per trajectory, there is version mapping to make sure which policy the tokens belong to. There is tracking of a staleness bound, which, if crossed, means the trajectory would have to do a recompute.
+      It supports partial rollout training so as not to wait for long-tail trajectories. A shared prefix, once computed, is stored and also gets moved to where multiple rollouts can use it. Most importantly, Trajectory-Engine supports in-place weight upload.
+      Weight versions and staleness are tracked in such a scenario.
     </p>
     <h2>Transfer-Engine</h2>
-   <p> 
-    Transfer-Engine infra provides zero copy bytes movement across nodes. At core it uses two abstract concepts: Segments, BatchTransferAPI. 
+   <p>
+    Transfer-Engine infra provides zero-copy byte movement across nodes. At its core, it uses two abstract concepts: Segments and BatchTransferAPI.
    </p>
    <h3>Segment:</h3>
-   <p>  
-    Segment is collections of registered memory buffers in one process(includes Gpu Vram, CPU Dram) with their 64 bits address. Remote storage NVMeof has its own collection of buffers hence its own Segment. 
-    <p>[note: Segment address is contiguous in nature but where does those local buffers sits in memory is scattered.]
-    registered memory = pinning of their virtual meory space in OS + rkey from NIC to get their address registered.</p>  
+   <p>
+    A Segment is a collection of registered memory buffers in one process (including GPU VRAM and CPU DRAM) with their 64-bit addresses. Remote storage (NVMe-oF) has its own collection of buffers, hence its own Segment.
+   </p>
+    <p>[Note: the Segment address is contiguous in nature, but where those local buffers sit in memory is scattered.]
+    Registered memory = pinning of their virtual memory space in the OS + rkey from the NIC to get their address registered.</p>
     <p>
-    Segment is process level abstraction. Each process(8 gpus) has their own segment. if data transfer need to happen between intra node then Transfer-engine batchtransfer API bypasses RDMA using NIC[MoonCake TENT design] and uses: 
+    Segment is a process-level abstraction. Each process (8 GPUs) has its own Segment. If a data transfer needs to happen intra-node, then the Transfer-Engine BatchTransfer API bypasses RDMA using the NIC [MoonCake TENT design] and uses:
+    </p>
     <ul class="article-list">
     <li>GPU VRAM ↔ GPU VRAM (Same Node): Uses NVLink (via CUDA IPC / cudaMemcpyPeerAsync) for ultra-high bandwidth (up to 900 GB/s on H100s), or PCIe Peer-to-Peer (P2P) if NVLink is not present.</li>
     <li>GPU VRAM ↔ CPU DRAM (Same Node): Uses PCIe DMA (or NVLink-C2C on Grace Hopper systems) via cudaMemcpyAsync.</li>
-    <li>CPU DRAM ↔ CPU DRAM (Different Processes on Same Node): Uses Shared Memory (shm) or direct memcpy.</li> 
+    <li>CPU DRAM ↔ CPU DRAM (Different Processes on Same Node): Uses Shared Memory (shm) or direct memcpy.</li>
     </ul>
    <p>
-    [clear notes]
-    segment = collection of buffers(registered memory) with their 64 bits virtual address in Vram, Dram. SSD storage is also collection of buffers but its seprate segment. 
-we take SegmentID and this buffer address to find rkeys. 
-hands this to executre to IO threads. 
+    [Clear notes]
+    Segment = collection of buffers (registered memory) with their 64-bit virtual addresses in VRAM and DRAM. SSD storage is also a collection of buffers, but it's a separate Segment.
+We take the SegmentID and this buffer address to find the rkeys,
+and hand this over for execution to IO threads.
   </p>
   <h3>
-    IO threas: 
+    IO threads:
   </h3>
   <p>
-    we alloacte thread pool to handle batchtransfer request(to the its completion) to prevent appliction(torch, vllm/sglang etc.) thread blocking. request contain its [local source, target_id, target_offset , byte length(transfer data length), operations(read, write)], breaking down this is handled by IO thread pool. 
+    We allocate a thread pool to handle BatchTransfer requests (up to their completion) to prevent application (torch, vLLM/SGLang etc.) thread blocking. A request contains its [local source, target_id, target_offset, byte length (transfer data length), operation (read, write)]; breaking this down is handled by the IO thread pool.
   </p>
   <p>
-   it handles completion polling to without context-switching overhead by running in user-space busy polling mode. IO threads tracks each batches(as data slices in batches) with their completion/failure which can be accssed with BatchID. 
+   It handles completion polling without context-switching overhead by running in user-space busy-polling mode. IO threads track each batch (as data slices in batches) with its completion/failure, which can be accessed with the BatchID.
   </p>
   <p>
-   user space busy polling used instead of OS kernel to get low latency with 100% cpu utilization. user space busy pooling is 64 byte status struct directly into ring buffer of normal RAM of application user space memory[no kernel intevention].you do busy polling(while loop) because now you have to check completion which in OS kernel does by activating thread.   
+   User-space busy polling is used instead of the OS kernel to get low latency, at the cost of 100% CPU utilization. In user-space busy polling, a 64-byte status struct is written directly into a ring buffer in the normal RAM of the application's user-space memory [no kernel intervention]. You do busy polling (a while loop) because now you have to check completion yourself, which the OS kernel otherwise does by activating a thread.
   </p>
   <p>
-   [clear notes]:   
-  <ul class="article-list"> 
+   [Clear notes]:
+  </p>
+  <ul class="article-list">
 <li>1. User-Space (Kernel Bypass): When the NIC finishes a transfer, it uses DMA to write a tiny 64-byte status struct (Completion Queue Entry / CQE) directly into a ring buffer in normal RAM that belongs to your application's user-space memory. The Linux OS kernel is never notified and never wakes up.</li>
-<li>2. Busy-Polling: An IO worker thread sits in a tight while loop on its dedicated CPU core, continuously reading that memory address in RAM:cpp</li>
+<li>2. Busy-Polling: An IO worker thread sits in a tight while loop on its dedicated CPU core, continuously reading that memory address in RAM:</li>
 </ul>
-<p>
 <pre><code>
   // Conceptually, what the IO thread runs continuously:
 while (running) {
@@ -148,26 +150,26 @@ while (running) {
         mark_slices_done(cqe_array, completed);
     }
 }
-</pre></code>  
-</p>
-<h3> Multi-NIC policy(topology-aware)</h3>
+</code></pre>
+<h3>Multi-NIC policy (topology-aware)</h3>
 <p>
-  modern node has multiple NIC(network interface card)[generally 4 to 8 high-speed NICs (e.g., 400Gbps InfiniBand/RoCE cards)]. One node has NUMA(non uniform memory access) design.
+  A modern node has multiple NICs (network interface cards) [generally 4 to 8 high-speed NICs (e.g., 400Gbps InfiniBand/RoCE cards)]. One node has a NUMA (non-uniform memory access) design.
 </p>
  <p>
-  [modern NVIDIA hgx h100 each gpu has its own PCIe means bypassing cpu<->cpu interconnect and even PCIe]
-means local access is in PCIe while remote(numa node 0 to numa node 1) from Infinity.  
-So we find out device id from registered buffer(DRAM, GPU VRAM, and every NIC) it belongs to in Numa node. and we do transfer data only in local group to prevent slow remote transfer. 
-One more thing it does is inside local group if multiple NIC available then it slices data and utilize all NIC instead of capping max out of one NIC. 
+  [In a modern NVIDIA HGX H100, each GPU has its own PCIe, meaning it bypasses the CPU&lt;-&gt;CPU interconnect and even PCIe.]
+This means local access is over PCIe, while remote access (NUMA node 0 to NUMA node 1) goes over Infinity.
+So we find out the device ID from the registered buffer (DRAM, GPU VRAM and every NIC) and which NUMA node it belongs to, and we transfer data only within the local group to prevent slow remote transfers.
+One more thing it does: inside the local group, if multiple NICs are available, then it slices the data and utilizes all NICs instead of capping out at the max of one NIC.
 1. Group by hardware proximity (NUMA / PCIe): Keep traffic inside the same CPU socket's PCIe tree to avoid crossing the CPU-to-CPU interconnect.
-2. Stripe across the local group: Split slices across multiple valid NICs in that group so no single NIC becomes a bandwidth bottleneck. 
+2. Stripe across the local group: Split slices across multiple valid NICs in that group so no single NIC becomes a bandwidth bottleneck.
  </p>
  <h3>
   BatchTransferAPI
  </h3>
  <p>
-  aysnc execution api which read and write operation in scattered memory space both locally(in node) and remotely(across node)(with acting as scattered-gather engine). 
-struct example: 
+  An async execution API which does read and write operations in scattered memory space, both locally (in node) and remotely (across nodes) (acting as a scatter-gather engine).
+Struct example:
+ </p>
 <pre><code>
   struct TransferRequest {
     OpCode    opcode;        // READ or WRITE
@@ -180,37 +182,34 @@ struct example:
 
 <h2>MoonCake-Store</h2>
 <p>
-  handles distributed kv cache storage in scenario of prefill-decode disaggregation. <br>
+  Handles distributed KV cache storage in the scenario of prefill-decode disaggregation. <br>
 <br>
-  masterservice: is matadata like where does kv block lives, keeping track of leases, heartbeats(tracking segment of client and ceasing pointing when its dead to prevent reading of dead memory), and doign space allocation from each clients pinned memory.  <br>
-client: every machine which send memory or want to recieves one. 
+  MasterService: is metadata, like where a KV block lives, keeping track of leases, heartbeats (tracking the segment of a client and ceasing to point to it when it's dead, to prevent reading of dead memory), and doing space allocation from each client's pinned memory. <br>
+Client: every machine which sends memory or wants to receive it.
 </p>
-<p> 
-
-  </p>
 <p>
-  entire pipeline is: <br> 
-once prefill is done its kv cahe offloading happens to save limited Vram.  this offloading happens on Dram and in local_disk when its cold. <br>
+  The entire pipeline is: <br>
+Once prefill is done, its KV cache offloading happens to save limited VRAM. This offloading happens to DRAM, and to local disk when it's cold. <br>
 <br>
-prefill client ask for space to offload the data from masterservice, masterservice allocates space(via RPC) and its target-address and offset[this memrory is pinned]. <br>  
+The prefill client asks the MasterService for space to offload the data; the MasterService allocates space (via RPC) and gives its target address and offset [this memory is pinned]. <br>
 <br>
-prefill client then via rpc registed space for that kv blocks of memory. <br> 
-<br> 
-allocation happens of that kv block by master using stratagies like random, free_ratio_first, local_first:  
-default is random, free_ratio_first samples about 6N segments and picks the emptiest. local_first is: 
- firstly, prefering local host dram first.  
- if not then to load balance, offloadig onto remote dram. 
+The prefill client then, via RPC, registers space for those KV blocks of memory. <br>
+<br>
+Allocation of that KV block happens by the master using strategies like random, free_ratio_first and local_first:
+the default is random; free_ratio_first samples about 6N segments and picks the emptiest; local_first is:
+ firstly, preferring local host DRAM first;
+ if not, then, to load balance, offloading onto remote DRAM.
  <br>
  <br>
-  transfer engine does data transfer of this kv memory. <br> 
+  The Transfer-Engine does the data transfer of this KV memory. <br>
   <br>
-similarly when needed Decode gpu can query mastersevice who holds metadata about specific memory block.  
-Masterservice gives only that specific block with DRAM IP + memory offset and lock(time is 10 sec) it on lease(such that prefill not evict it, or remove it.) 
-transfer engine again send this data over zero copy rdma from that dram into gpu vram. 
+Similarly, when needed, the decode GPU can query the MasterService, which holds metadata about a specific memory block.
+The MasterService gives only that specific block with the DRAM IP + memory offset and locks it on a lease (time is 10 sec) (such that prefill does not evict or remove it).
+The Transfer-Engine again sends this data over zero-copy RDMA from that DRAM into GPU VRAM.
 </p>
 <br>
 <p>
-Repo: <a href="https://github.com/sachinnchaudhary/SunLight">Sunlight</a>
+Repo: <a href="https://github.com/sachinnchaudhary/SunLight">SunLight</a>
 </p>
     </article>
   </main>
