@@ -1,27 +1,143 @@
-
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="images/self.png" type="image/png">
   <title>Sachin</title>
   <meta name="description" content="I am Sachin. I work on Deep learning and Reinforcement learning. I think AGI will be DL + RL fused together.">
 
-  <!-- Google Font: EB Garamond -->
+  <!-- Same font as index for consistency -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/about.css">
 </head>
 <body>
+  <main class="page">
+    <article class="content">
+  
+      <p>I am Sachin.</p>
+      <p> 
+       I Work in machine learning engineering, I love <a href="https://www.cs.virginia.edu/~robins/Turing_Paper_1936.pdf">computers</a>.  
+      </p>
+      <p>
+        infra and inferences i built: <a href="SunLight.html">SunLight</a>, <a href="https://github.com/sachinnchaudhary/rusglang">rusglang</a>, <a href="https://github.com/sachinnchaudhary/cppvllm">cppvllm.</a>
+      </p>
+     
+      <p>I am self taught. this essay tells about my philosophy for it: <a href="Institute.html">Institutionalized World</a></p>
+     
+      <p> 
+        my github is <a href="https://github.com/sachinnchaudhary" target="_blank">
+              sachinnchaudhary
+            </a>.<br>
+            contact me on X<a href="https://x.com/chsacy" target="_blank">
+              (@chsacy)
+            </a> or <a href="mailto:chsacyy@gmail.com">
+              chsacyy@gmail.com
+            </a>
+      </p>
+      
+      
+        
 
-  <nav class="center-menu">
-    <a href="about.html">about</a>
-    <a href="publications.html">research/writing's</a>
-    <a href="bookshelf.html">bookshelf</a>
-    <a href="sidequest.html">side quests</a>
-    <a href="contact.html">contact</a>
-  </nav>
+      <aside class="image-preview-panel" id="image-preview-panel" hidden>
+        <button type="button" class="image-preview-close" id="image-preview-close" aria-label="Close image preview">x</button>
+        <img id="image-preview" src="" alt="" loading="lazy">
+      </aside>
+      
+    </article>
+  </main>
+
+  <script>
+    (function () {
+      const panel = document.getElementById("image-preview-panel");
+      const preview = document.getElementById("image-preview");
+      const closeBtn = document.getElementById("image-preview-close");
+      const links = document.querySelectorAll(".img-toggle-link");
+      let activeLink = null;
+
+      function hidePanel() {
+        panel.hidden = true;
+        preview.removeAttribute("src");
+        preview.removeAttribute("alt");
+        activeLink = null;
+      }
+
+      function placePanelNearLink(link) {
+        const rect = link.getBoundingClientRect();
+        const margin = 12;
+        const gap = 14;
+        const panelWidth = panel.offsetWidth || 320;
+        const panelHeight = panel.offsetHeight || 420;
+
+        // Prefer showing above the clicked link.
+        let top = rect.top - panelHeight - gap;
+        const maxTop = window.innerHeight - panelHeight - margin;
+
+        if (top < margin) {
+          // If above doesn't fit, try below; otherwise clamp inside viewport.
+          const belowTop = rect.bottom + gap;
+          if (belowTop <= maxTop) {
+            top = belowTop;
+          } else {
+            top = Math.max(margin, maxTop);
+          }
+        }
+
+        let left = rect.right + 18;
+        left = Math.max(margin, Math.min(left, window.innerWidth - panelWidth - margin));
+
+        panel.style.top = top + "px";
+        panel.style.left = left + "px";
+        panel.style.right = "auto";
+      }
+
+      preview.addEventListener("load", function () {
+        if (!panel.hidden && activeLink) {
+          placePanelNearLink(activeLink);
+        }
+      });
+
+      links.forEach((link) => {
+        link.addEventListener("click", function (event) {
+          event.preventDefault();
+          const src = this.getAttribute("data-img");
+          const alt = this.getAttribute("data-alt") || "Preview image";
+
+          if (!src) return;
+
+          if (!panel.hidden && preview.getAttribute("src") === src) {
+            hidePanel();
+            return;
+          }
+
+          activeLink = this;
+          preview.src = src;
+          preview.alt = alt;
+          panel.hidden = false;
+          requestAnimationFrame(() => placePanelNearLink(activeLink));
+        });
+      });
+
+      closeBtn.addEventListener("click", hidePanel);
+      document.addEventListener("click", function (event) {
+        if (panel.hidden) return;
+        if (panel.contains(event.target)) return;
+        if (event.target.closest(".img-toggle-link")) return;
+        hidePanel();
+      });
+      window.addEventListener("resize", function () {
+        if (!panel.hidden && activeLink) {
+          placePanelNearLink(activeLink);
+        }
+      });
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && !panel.hidden) hidePanel();
+      });
+    })();
+  </script>
 
 </body>
 </html>
