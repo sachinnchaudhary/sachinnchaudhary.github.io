@@ -38,6 +38,9 @@
     <p>
       When tested on the Lotus internal RL infra, Trajectory-Engine performed this against standard <a href="https://github.com/sachinnchaudhary/rusglang">rusglang</a>.
     </p>
+    <p> 
+      Setup had 3x H100 80GB, one rusglang engine per GPU. tested on Qwen3-4B-Instruct-2507 model. Workload is 32 agentic coding trajectories in flight (4 tasks x 8 samples), up to 30 turns each. Where tool calls is about 15-30 s each, so sessions spend about 90% of their time parked.
+    </p>
     <div class="bench-wrap">
       <table class="bench">
         <thead>
